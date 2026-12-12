@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import codecs
 import datetime
 import json
 import pickle
@@ -10,6 +11,7 @@ import chardet
 import pytest
 
 import httpx2
+from httpx2._models import SUPPORTED_TEXT_CODECS
 
 
 class StreamingBody:
@@ -199,6 +201,93 @@ def test_response_fallback_to_utf8_encoding() -> None:
     )
     assert response.text == "おはようございます。"
     assert response.encoding == "utf-8"
+
+
+@pytest.mark.parametrize("charset", ["base64", "bz2", "hex", "quopri", "rot13", "uu", "zlib"])
+def test_response_ignores_non_text_codec(charset: str) -> None:
+    """
+    Fallback to utf-8 if the charset in the Content-Type header is a codec
+    that does not decode bytes to text.
+    """
+    headers = {"Content-Type": f"text/plain; charset={charset}"}
+    response = httpx2.Response(
+        200,
+        content="aGVsbG8sIHfDtnJsZA== wörld".encode(),
+        headers=headers,
+    )
+    assert response.text == "aGVsbG8sIHfDtnJsZA== wörld"
+    assert response.encoding == "utf-8"
+
+
+@pytest.mark.parametrize("charset", ["cp037", "idna", "punycode", "unicode_escape", "utf-7", "utf-32"])
+def test_response_ignores_text_codec_unknown_to_browsers(charset: str) -> None:
+    """
+    Fallback to utf-8 if the charset in the Content-Type header is a text codec
+    which is not an encoding of the WHATWG Encoding Standard.
+    """
+    headers = {"Content-Type": f"text/plain; charset={charset}"}
+    response = httpx2.Response(
+        200,
+        content="+ADw-b+AD4- wörld".encode(),
+        headers=headers,
+    )
+    assert response.text == "+ADw-b+AD4- wörld"
+    assert response.encoding == "utf-8"
+
+
+def test_response_ignored_charset_uses_default_encoding() -> None:
+    """
+    The default encoding is used in place of an unsupported charset.
+    """
+    headers = {"Content-Type": "text/plain; charset=bz2"}
+    response = httpx2.Response(
+        200,
+        content="wörld".encode("latin-1"),
+        headers=headers,
+        default_encoding="latin-1",
+    )
+    assert response.text == "wörld"
+    assert response.encoding == "latin-1"
+
+
+@pytest.mark.parametrize(
+    ("charset", "codec"),
+    [
+        ("utf-8", "utf-8"),
+        ("UTF8", "utf-8"),
+        ("us-ascii", "ascii"),
+        ("latin1", "iso8859-1"),
+        ("ISO-8859-15", "iso8859-15"),
+        ("windows-1252", "cp1252"),
+        ("windows-1251", "cp1251"),
+        ("koi8-r", "koi8-r"),
+        ("gb2312", "gb2312"),
+        ("GBK", "gbk"),
+        ("big5", "big5"),
+        ("shift-jis", "shift_jis"),
+        ("euc-jp", "euc_jp"),
+        ("euc-kr", "euc_kr"),
+        ("utf-16le", "utf-16-le"),
+    ],
+)
+def test_response_supported_text_codec(charset: str, codec: str) -> None:
+    """
+    The charset labels used by browsers select the matching Python codec.
+    """
+    text = "hello, world"
+    headers = {"Content-Type": f"text/plain; charset={charset}"}
+    response = httpx2.Response(200, content=text.encode(codec), headers=headers)
+    assert response.text == text
+    assert codecs.lookup(response.encoding or "").name == codec
+
+
+def test_supported_text_codecs_are_canonical_names() -> None:
+    """
+    The supported codecs are compared against `codecs.lookup(...).name`,
+    so they must be listed with that exact name.
+    """
+    for name in SUPPORTED_TEXT_CODECS:
+        assert codecs.lookup(name).name == name
 
 
 def test_response_no_charset_with_ascii_content() -> None:

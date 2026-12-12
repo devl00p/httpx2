@@ -4,6 +4,8 @@ By default `httpx2` will use `"charset"` information included in the response `C
 
 In cases where no charset information is included on the response, the default behaviour is to assume "utf-8" encoding, which is by far the most widely used text encoding on the internet.
 
+Only the text encodings supported by browsers are used, which are the ones defined by the [WHATWG Encoding Standard](https://encoding.spec.whatwg.org/#names-and-labels). A charset naming any other codec, such as `base64` or `utf-7`, is ignored and the response is decoded as if no charset information was included.
+
 ## Using the default encoding
 
 To understand this better let's start by looking at the default behaviour for text decoding...

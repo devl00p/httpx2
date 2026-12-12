@@ -71,15 +71,75 @@ SENSITIVE_HEADERS = {"authorization", "proxy-authorization"}
 _T = TypeVar("_T")
 
 
+# The text codecs that may be selected by the charset of a `Content-Type` header.
+#
+# These are the Python codecs for the encodings of the WHATWG Encoding Standard,
+# which is the set of encodings supported by browsers. They are referenced by
+# the canonical name of the Python codec. Any other codec is ignored, including
+# the ones that do not decode bytes to text, such as "base64" or "bz2".
+#
+# https://encoding.spec.whatwg.org/#names-and-labels
+SUPPORTED_TEXT_CODECS = frozenset(
+    {
+        "ascii",
+        "big5",
+        "big5hkscs",
+        "cp1250",
+        "cp1251",
+        "cp1252",
+        "cp1253",
+        "cp1254",
+        "cp1255",
+        "cp1256",
+        "cp1257",
+        "cp1258",
+        "cp866",
+        "cp874",
+        "cp932",
+        "euc_jp",
+        "euc_kr",
+        "gb18030",
+        "gb2312",
+        "gbk",
+        "iso2022_jp",
+        "iso8859-1",
+        "iso8859-2",
+        "iso8859-3",
+        "iso8859-4",
+        "iso8859-5",
+        "iso8859-6",
+        "iso8859-7",
+        "iso8859-8",
+        "iso8859-9",
+        "iso8859-10",
+        "iso8859-11",
+        "iso8859-13",
+        "iso8859-14",
+        "iso8859-15",
+        "iso8859-16",
+        "koi8-r",
+        "koi8-u",
+        "mac-cyrillic",
+        "mac-roman",
+        "shift_jis",
+        "tis-620",
+        "utf-8",
+        "utf-16",
+        "utf-16-be",
+        "utf-16-le",
+    }
+)
+
+
 def _is_known_encoding(encoding: str) -> bool:
     """
-    Return `True` if `encoding` is a known codec.
+    Return `True` if `encoding` is a supported text codec.
     """
     try:
-        codecs.lookup(encoding)
+        codec = codecs.lookup(encoding)
     except LookupError:
         return False
-    return True
+    return codec.name in SUPPORTED_TEXT_CODECS
 
 
 def _normalize_header_key(key: str | bytes, encoding: str | None = None) -> bytes:
